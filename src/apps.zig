@@ -186,7 +186,8 @@ pub const Index = struct {
     pub fn suggestions(ix: *const Index, out: []u32) usize {
         var n: usize = 0;
         // Most opened first: a few passes from the highest count down.
-        var best: u16 = std.math.maxInt(u16);
+        // One past any count, so a count that saturated is listed too.
+        var best: u32 = std.math.maxInt(u16) + 1;
         while (n < out.len) {
             var next: u16 = 0;
             for (ix.launches.items) |l| if (l < best and l > next) {
@@ -256,13 +257,14 @@ pub const Index = struct {
 
 const store_key = "nanolight.launches";
 
-/// A suggestion's second line: its folder, and how often it was opened
-/// ("Applications · Opened 12 times"); never opened, the folder alone.
+/// A suggestion's second line: how often it was opened, then its folder
+/// ("Opened 12 times · Applications"), so a cut-off line loses the folder,
+/// not the count; never opened, the folder alone.
 pub fn openedLine(buf: []u8, folder: []const u8, count: u16) []const u8 {
     if (count == 0) return folder;
     const sep = if (folder.len > 0) " · " else "";
-    if (count == 1) return std.fmt.bufPrint(buf, "{s}{s}Opened once", .{ folder, sep }) catch folder;
-    return std.fmt.bufPrint(buf, "{s}{s}Opened {d} times", .{ folder, sep, count }) catch folder;
+    if (count == 1) return std.fmt.bufPrint(buf, "Opened once{s}{s}", .{ sep, folder }) catch folder;
+    return std.fmt.bufPrint(buf, "Opened {d} times{s}{s}", .{ count, sep, folder }) catch folder;
 }
 
 fn resolveLaunchKey(ix: *const Index, key: []const u8) ?u32 {
@@ -362,14 +364,18 @@ test "names are kept once, sorted, and opening one suggests it" {
     ix.launches.items[0] = 0;
     ix.load(mem.store());
     try t.expectEqual(@as(u16, 2), ix.launches.items[0]);
+    // A count that saturated still leads.
+    ix.launches.items[1] = std.math.maxInt(u16);
+    try t.expectEqual(@as(usize, 3), ix.suggestions(&out));
+    try t.expectEqual(@as(u32, 1), out[0]);
 }
 
 test "a suggestion says how often it was opened" {
     const t = std.testing;
     var buf: [64]u8 = undefined;
     try t.expectEqualStrings("Applications", openedLine(&buf, "Applications", 0));
-    try t.expectEqualStrings("Applications · Opened once", openedLine(&buf, "Applications", 1));
-    try t.expectEqualStrings("Utilities · Opened 12 times", openedLine(&buf, "Utilities", 12));
+    try t.expectEqualStrings("Opened once · Applications", openedLine(&buf, "Applications", 1));
+    try t.expectEqualStrings("Opened 12 times · Utilities", openedLine(&buf, "Utilities", 12));
     try t.expectEqualStrings("Opened 65535 times", openedLine(&buf, "", std.math.maxInt(u16)));
     // Too long for the buffer: the folder alone, never a cut-off count.
     var small: [8]u8 = undefined;

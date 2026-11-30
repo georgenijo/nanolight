@@ -155,12 +155,19 @@ test "the panel finds, moves, answers and hands off" {
     _ = t.shortcut(.{ .key = ui.Shortcut.escape });
     try std.testing.expectEqualStrings("", s.query.text());
     try std.testing.expect(!probe.hidden);
-    // The suggestions again: the ones opened say how often, the rest where they are.
-    t.settle(1);
-    try std.testing.expect(t.hasText("Applications · Opened once"));
+    // The suggestions again: the ones opened say how often, each on its
+    // own row; the rest where they are.
     ix.launches.items[ix.find("System Settings").?] = 12;
+    s.fill();
     t.settle(1);
-    try std.testing.expect(t.hasText("Applications · Opened 12 times"));
+    try std.testing.expect(s.res.suggested);
+    try std.testing.expectEqual(ix.find("System Settings").?, s.res.rows[0].app);
+    try std.testing.expectEqual(ix.find("Safari").?, s.res.rows[1].app);
+    const drawn = "Opened 12 times · Applications";
+    try std.testing.expectEqualStrings(drawn, s.app_sub[0][0..drawn.len]);
+    try std.testing.expect(t.hasText(drawn));
+    try std.testing.expect(t.hasText("Opened once · Applications"));
+    try std.testing.expectEqualStrings("Opened once", s.app_sub[1][0.."Opened once".len]);
     try std.testing.expect(t.hasText("Applications"));
     _ = t.shortcut(.{ .key = ui.Shortcut.escape });
     try std.testing.expect(probe.hidden);

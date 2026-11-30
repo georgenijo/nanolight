@@ -259,12 +259,15 @@ const store_key = "nanolight.launches";
 
 /// A suggestion's second line: how often it was opened, then its folder
 /// ("Opened 12 times · Applications"), so a cut-off line loses the folder,
-/// not the count; never opened, the folder alone.
+/// not the count; never opened, the folder alone. A folder too long for
+/// `buf` leaves the count alone.
 pub fn openedLine(buf: []u8, folder: []const u8, count: u16) []const u8 {
     if (count == 0) return folder;
-    const sep = if (folder.len > 0) " · " else "";
-    if (count == 1) return std.fmt.bufPrint(buf, "Opened once{s}{s}", .{ sep, folder }) catch folder;
-    return std.fmt.bufPrint(buf, "Opened {d} times{s}{s}", .{ count, sep, folder }) catch folder;
+    var w: std.Io.Writer = .fixed(buf);
+    (if (count == 1) w.writeAll("Opened once") else w.print("Opened {d} times", .{count})) catch return folder;
+    const counted = w.end;
+    if (folder.len > 0) w.print(" · {s}", .{folder}) catch return buf[0..counted];
+    return w.buffered();
 }
 
 fn resolveLaunchKey(ix: *const Index, key: []const u8) ?u32 {
@@ -377,7 +380,9 @@ test "a suggestion says how often it was opened" {
     try t.expectEqualStrings("Opened once · Applications", openedLine(&buf, "Applications", 1));
     try t.expectEqualStrings("Opened 12 times · Utilities", openedLine(&buf, "Utilities", 12));
     try t.expectEqualStrings("Opened 65535 times", openedLine(&buf, "", std.math.maxInt(u16)));
-    // Too long for the buffer: the folder alone, never a cut-off count.
+    // The folder doesn't fit: the count alone; not even that, the folder.
+    var mid: [20]u8 = undefined;
+    try t.expectEqualStrings("Opened 65535 times", openedLine(&mid, "A folder with a long name", std.math.maxInt(u16)));
     var small: [8]u8 = undefined;
     try t.expectEqualStrings("Applications", openedLine(&small, "Applications", 3));
 }

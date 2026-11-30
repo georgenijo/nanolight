@@ -256,6 +256,15 @@ pub const Index = struct {
 
 const store_key = "nanolight.launches";
 
+/// A suggestion's second line: its folder, and how often it was opened
+/// ("Applications · Opened 12 times"); never opened, the folder alone.
+pub fn openedLine(buf: []u8, folder: []const u8, count: u16) []const u8 {
+    if (count == 0) return folder;
+    const sep = if (folder.len > 0) " · " else "";
+    if (count == 1) return std.fmt.bufPrint(buf, "{s}{s}Opened once", .{ folder, sep }) catch folder;
+    return std.fmt.bufPrint(buf, "{s}{s}Opened {d} times", .{ folder, sep, count }) catch folder;
+}
+
 fn resolveLaunchKey(ix: *const Index, key: []const u8) ?u32 {
     if (ix.findPath(key)) |i| return i;
     return ix.find(key);
@@ -353,6 +362,18 @@ test "names are kept once, sorted, and opening one suggests it" {
     ix.launches.items[0] = 0;
     ix.load(mem.store());
     try t.expectEqual(@as(u16, 2), ix.launches.items[0]);
+}
+
+test "a suggestion says how often it was opened" {
+    const t = std.testing;
+    var buf: [64]u8 = undefined;
+    try t.expectEqualStrings("Applications", openedLine(&buf, "Applications", 0));
+    try t.expectEqualStrings("Applications · Opened once", openedLine(&buf, "Applications", 1));
+    try t.expectEqualStrings("Utilities · Opened 12 times", openedLine(&buf, "Utilities", 12));
+    try t.expectEqualStrings("Opened 65535 times", openedLine(&buf, "", std.math.maxInt(u16)));
+    // Too long for the buffer: the folder alone, never a cut-off count.
+    var small: [8]u8 = undefined;
+    try t.expectEqualStrings("Applications", openedLine(&small, "Applications", 3));
 }
 
 test "a second look tells an app installed since from no change (#15)" {

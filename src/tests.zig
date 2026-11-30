@@ -129,6 +129,8 @@ test "the panel finds, moves, answers and hands off" {
     // which was just opened.
     press(&t, &.{ .{ .command = .select_all }, .{ .command = .delete_backward }, .{ .insert = "s" } });
     try std.testing.expect(t.hasText(results.mod ++ "2"));
+    // What a query finds says where it is, not how often it was opened.
+    try std.testing.expect(!t.containsText("Opened"));
     try std.testing.expect(t.shortcut(.{ .key = '2', .cmd = true }));
     try std.testing.expectEqualStrings("/Applications/Safari.app", probe.opened[0..probe.opened_len]);
 
@@ -153,6 +155,13 @@ test "the panel finds, moves, answers and hands off" {
     _ = t.shortcut(.{ .key = ui.Shortcut.escape });
     try std.testing.expectEqualStrings("", s.query.text());
     try std.testing.expect(!probe.hidden);
+    // The suggestions again: the ones opened say how often, the rest where they are.
+    t.settle(1);
+    try std.testing.expect(t.hasText("Applications · Opened once"));
+    ix.launches.items[ix.find("System Settings").?] = 12;
+    t.settle(1);
+    try std.testing.expect(t.hasText("Applications · Opened 12 times"));
+    try std.testing.expect(t.hasText("Applications"));
     _ = t.shortcut(.{ .key = ui.Shortcut.escape });
     try std.testing.expect(probe.hidden);
 }

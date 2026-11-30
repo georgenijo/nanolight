@@ -163,6 +163,8 @@ pub const Nanolight = struct {
     /// Each row's text, kept until it is drawn.
     clip_lines: [results.max_rows][160]u8 = undefined,
     clip_ago: [results.max_rows][24]u8 = undefined,
+    /// A suggestion's folder and how often it was opened, until drawn.
+    app_sub: [results.max_rows][96]u8 = undefined,
     /// Inside an app (Tab on its row): which, and what it lists for the
     /// query (into.zig). Typed in full ("messages to shawn"), the list
     /// holds the rows put among the others.
@@ -596,7 +598,9 @@ pub const Nanolight = struct {
             .app => {
                 const a = s.index.apps.items[r.app];
                 ui.richText(c, a.name, s.highlight(i, r, p), .{ .size = 13.5, .weight = .medium, .color = p.text.alpha(0.82) });
-                ui.text(c, a.folder, .{ .size = 12, .color = p.sub.alpha(0.8) });
+                // Suggestions are the most opened: each says how often.
+                const sub = if (s.res.suggested) @import("apps.zig").openedLine(&s.app_sub[i], a.folder, s.index.launches.items[r.app]) else a.folder;
+                ui.text(c, sub, .{ .size = 12, .color = p.sub.alpha(0.8), .truncate = .ellipsis });
             },
             .pane => {
                 const pane = @import("settings_panes.zig").all[r.app];
